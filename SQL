@@ -1,0 +1,394 @@
+CREATE DATABASE  gohotel_db;
+USE gohotel_db;
+CREATE TABLE tipe_kamar (
+    id_tipe INT AUTO_INCREMENT PRIMARY KEY,
+    nama_tipe VARCHAR(50) NOT NULL,
+    harga_per_malam DECIMAL(10, 2) NOT NULL,
+    kapasitas_maksimal INT NOT NULL
+);
+
+CREATE TABLE kamar (
+    id_kamar INT AUTO_INCREMENT PRIMARY KEY,
+    nomor_kamar VARCHAR(10) NOT NULL UNIQUE,
+    lantai INT NOT NULL,
+    status_kamar ENUM('Tersedia', 'Terisi', 'Dibersihkan') DEFAULT 'Tersedia',
+    id_tipe INT NOT NULL,
+    CONSTRAINT fk_kamar_tipe FOREIGN KEY (id_tipe) 
+        REFERENCES tipe_kamar(id_tipe)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+CREATE TABLE tamu (
+    id_tamu INT AUTO_INCREMENT PRIMARY KEY,
+    no_identitas VARCHAR(20) NOT NULL UNIQUE,
+    nama_tamu VARCHAR(100) NOT NULL,
+    email VARCHAR(100) UNIQUE,
+    no_telp VARCHAR(15)
+);
+
+CREATE TABLE reservasi (
+    id_reservasi INT AUTO_INCREMENT PRIMARY KEY,
+    id_tamu INT NOT NULL,
+    id_kamar INT NOT NULL,
+    tgl_checkin DATE NOT NULL,
+    tgl_checkout DATE NOT NULL,
+    jumlah_hari INT NOT NULL,
+    status_reservasi ENUM('Booking', 'Check-In', 'Check-Out', 'Batal') DEFAULT 'Booking',
+    total_bayar DECIMAL(12, 2) NOT NULL,
+    CONSTRAINT fk_reservasi_tamu FOREIGN KEY (id_tamu) 
+        REFERENCES tamu(id_tamu)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_reservasi_kamar FOREIGN KEY (id_kamar) 
+        REFERENCES kamar(id_kamar)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+);
+
+ALTER TABLE tipe_kamar
+ADD CONSTRAINT chk_harga_positif CHECK (harga_per_malam > 0),
+ADD CONSTRAINT chk_kapasitas_positif CHECK (kapasitas_maksimal > 0);
+
+ALTER TABLE reservasi
+ADD CONSTRAINT chk_tanggal_valid CHECK (tgl_checkout > tgl_checkin),
+ADD CONSTRAINT chk_hari_positif CHECK (jumlah_hari > 0),
+ADD CONSTRAINT chk_total_bayar CHECK (total_bayar >= 0);
+
+
+
+
+CREATE OR REPLACE VIEW V_KamarTersedia AS
+SELECT 
+    k.id_kamar,
+    k.nomor_kamar,
+    k.lantai,
+    tk.nama_tipe,
+    tk.harga_per_malam,
+    tk.kapasitas_maksimal,
+    k.status_kamar
+FROM kamar k
+INNER JOIN tipe_kamar tk ON k.id_tipe = tk.id_tipe
+WHERE k.status_kamar = 'Tersedia';
+
+-- Verifikasi objek View terdaftar & pengujian kueri SELECT
+SHOW FULL TABLES WHERE Table_type = 'VIEW';
+DESCRIBE V_KamarTersedia;
+SELECT * FROM V_KamarTersedia;
+
+-- Saring data khusus dari View menggunakan klausa WHERE
+SELECT nomor_kamar, lantai, nama_tipe, harga_per_malam 
+FROM V_KamarTersedia 
+WHERE harga_per_malam <= 600000;
+
+
+ALTER TABLE kamar
+DROP FOREIGN KEY fk_kamar_tipe;
+
+-- 2. Pasang ulang constraint dengan nama yang konsisten (fk_kamar_tipe_kamar)
+ALTER TABLE kamar
+ADD CONSTRAINT fk_kamar_tipe_kamar
+FOREIGN KEY (id_tipe) REFERENCES tipe_kamar(id_tipe)
+ON DELETE RESTRICT
+ON UPDATE CASCADE;
+
+-- 3. Cek hasil pembaruan struktur tabel kamar
+SHOW CREATE TABLE kamar;
+
+ALTER TABLE reservasi
+ADD CONSTRAINT uq_reservasi_kandidat UNIQUE (id_tamu, id_kamar, tgl_checkin);
+SHOW CREATE TABLE  reservasi ;
+
+INSERT INTO tipe_kamar (nama_tipe, harga_per_malam, kapasitas_maksimal) VALUES 
+('Standard', 350000.00, 2),
+('Deluxe', 550000.00, 2),
+('Suite', 950000.00, 4);
+
+INSERT INTO kamar (nomor_kamar, lantai, status_kamar, id_tipe) VALUES 
+('101', 1, 'Tersedia', 1),
+('102', 1, 'Terisi', 1),
+('201', 2, 'Tersedia', 2),
+('202', 2, 'Terisi', 2),
+('301', 3, 'Dibersihkan', 3);
+
+INSERT INTO tamu (no_identitas, nama_tamu, email, no_telp) VALUES 
+('5101011508980001', 'Budi Santoso', 'budi@gmail.com', '081234567890'),
+('5101025010990002', 'Siti Aminah', 'siti@gmail.com', '081987654321'),
+('5102011211950003', 'I Made Wijaya', 'made@gmail.com', '085739123456');
+
+INSERT INTO reservasi (id_tamu, id_kamar, tgl_checkin, tgl_checkout, jumlah_hari, status_reservasi, total_bayar) VALUES 
+(1, 2, '2026-11-01', '2026-11-03', 2, 'Check-In', 700000.00),
+(2, 4, '2026-11-02', '2026-11-05', 3, 'Check-In', 1650000.00),
+(3, 5, '2026-10-15', '2026-10-17', 2, 'Check-Out', 1900000.00),
+(1, 3, '2026-10-20', '2026-10-22', 2, 'Check-Out', 1100000.00),
+(3, 1, '2026-11-10', '2026-11-11', 1, 'Booking', 350000.00);
+INSERT INTO reservasi (id_tamu, id_kamar, tgl_checkin, tgl_checkout, jumlah_hari, status_reservasi, total_bayar) VALUES 
+(1, 2, '2026-11-01', '2026-11-03', 2, 'Check-In', 700000.00);
+-- Tambahkan 1 data tamu yang belum pernah reservasi (untuk demo nilai NULL pada LEFT OUTER JOIN)
+INSERT IGNORE INTO tamu (no_identitas, nama_tamu, email, no_telp) 
+VALUES ('5103012204000004', 'Ni Putu Ayu Lestari', 'ayu@gmail.com', '081338990011');
+
+INSERT INTO reservasi (id_tamu, id_kamar, tgl_checkin, tgl_checkout, jumlah_hari, status_reservasi, total_bayar) VALUES 
+(1, 2, '2026-11-01', '2026-11-03', 2, 'Check-In', 700000.00);
+
+
+USE gohotel_db;
+
+-- ============================================================================
+-- BAGIAN A: STORED PROCEDURE & TRANSAKSI ACID (SP_CheckInTamu)
+-- Mengotomatiskan proses check-in tamu sekaligus mengunci status kamar
+-- ============================================================================
+
+DROP PROCEDURE IF EXISTS SP_CheckInTamu;
+
+DELIMITER //
+
+CREATE PROCEDURE SP_CheckInTamu(
+    IN p_id_tamu INT,
+    IN p_id_kamar INT,
+    IN p_tgl_checkin DATE,
+    IN p_tgl_checkout DATE
+)
+BEGIN
+    DECLARE v_status_kamar VARCHAR(20);
+    DECLARE v_harga_per_malam DECIMAL(10, 2);
+    DECLARE v_jumlah_hari INT;
+    DECLARE v_total_bayar DECIMAL(12, 2);
+
+    -- Penanganan error otomatis: batalkan seluruh perubahan jika terjadi kegagalan SQL
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        RESIGNAL;
+    END;
+
+    -- Mulai transaksi atomik
+    START TRANSACTION;
+
+    -- 1. Validasi tanggal menginap
+    SET v_jumlah_hari = DATEDIFF(p_tgl_checkout, p_tgl_checkin);
+    IF v_jumlah_hari <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Gagal Check-In: Tanggal check-out harus setelah tanggal check-in.';
+    END IF;
+
+    -- 2. Cek ketersediaan kamar & kunci baris (FOR UPDATE) agar tidak terjadi double booking
+    SELECT k.status_kamar, tk.harga_per_malam
+    INTO v_status_kamar, v_harga_per_malam
+    FROM kamar k
+    JOIN tipe_kamar tk ON k.id_tipe = tk.id_tipe
+    WHERE k.id_kamar = p_id_kamar
+    FOR UPDATE;
+
+    IF v_status_kamar IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Gagal Check-In: ID Kamar tidak ditemukan di sistem.';
+    ELSEIF v_status_kamar != 'Tersedia' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Gagal Check-In: Kamar sedang terisi atau dalam proses pembersihan.';
+    END IF;
+
+    -- 3. Hitung total biaya menginap
+    SET v_total_bayar = v_jumlah_hari * v_harga_per_malam;
+
+    -- 4. Catat transaksi ke tabel reservasi
+    INSERT INTO reservasi (
+        id_tamu, id_kamar, tgl_checkin, tgl_checkout, 
+        jumlah_hari, status_reservasi, total_bayar
+    )
+    VALUES (
+        p_id_tamu, p_id_kamar, p_tgl_checkin, p_tgl_checkout, 
+        v_jumlah_hari, 'Check-In', v_total_bayar
+    );
+
+    -- 5. Perbarui status fisik kamar menjadi 'Terisi'
+    UPDATE kamar 
+    SET status_kamar = 'Terisi' 
+    WHERE id_kamar = p_id_kamar;
+
+    -- Simpan permanen seluruh operasi
+    COMMIT;
+END //
+
+DELIMITER ;
+
+
+-- ============================================================================
+-- BAGIAN B: STORED FUNCTION (FN_HitungTotalPendapatanTipeKamar)
+-- Mengembalikan total akumulasi pendapatan sah per kategori kamar
+-- ============================================================================
+
+DROP FUNCTION IF EXISTS FN_HitungTotalPendapatanTipeKamar;
+
+DELIMITER //
+
+CREATE FUNCTION FN_HitungTotalPendapatanTipeKamar(p_id_tipe INT)
+RETURNS DECIMAL(15, 2)
+READS SQL DATA
+BEGIN
+    DECLARE v_total_pendapatan DECIMAL(15, 2) DEFAULT 0.00;
+
+    SELECT COALESCE(SUM(r.total_bayar), 0.00)
+    INTO v_total_pendapatan
+    FROM reservasi r
+    JOIN kamar k ON r.id_kamar = k.id_kamar
+    WHERE k.id_tipe = p_id_tipe
+      AND r.status_reservasi IN ('Check-In', 'Check-Out');
+
+    RETURN v_total_pendapatan;
+END //
+
+DELIMITER ;
+
+
+-- ============================================================================
+-- BAGIAN C: DATABASE TRIGGERS - MODEL ECA (SINKRONISASI STATUS OTOMATIS)
+-- Menjaga konsistensi antara status_reservasi dan status_kamar
+-- ============================================================================
+
+DROP TRIGGER IF EXISTS TR_OtomatisasiStatusCheckOut;
+DROP TRIGGER IF EXISTS TR_OtomatisasiStatusBatal;
+
+DELIMITER //
+
+-- Trigger 1: Otomatis ubah status kamar menjadi 'Dibersihkan' saat tamu Check-Out
+CREATE TRIGGER TR_OtomatisasiStatusCheckOut
+AFTER UPDATE ON reservasi
+FOR EACH ROW
+BEGIN
+    IF NEW.status_reservasi = 'Check-Out' AND OLD.status_reservasi != 'Check-Out' THEN
+        UPDATE kamar
+        SET status_kamar = 'Dibersihkan'
+        WHERE id_kamar = NEW.id_kamar;
+    END IF;
+END //
+
+-- Trigger 2: Otomatis kembalikan status kamar menjadi 'Tersedia' saat reservasi Batal
+CREATE TRIGGER TR_OtomatisasiStatusBatal
+AFTER UPDATE ON reservasi
+FOR EACH ROW
+BEGIN
+    IF NEW.status_reservasi = 'Batal' AND OLD.status_reservasi != 'Batal' THEN
+        UPDATE kamar
+        SET status_kamar = 'Tersedia'
+        WHERE id_kamar = NEW.id_kamar;
+    END IF;
+END //
+
+DELIMITER ;
+
+
+-- UJI NYA
+-- ============================================================================
+-- 1. VERIFIKASI METADATA OBJEK TERDAFTAR DI DBMS (SCREENSHOT RESULT GRID)
+-- ============================================================================
+SHOW PROCEDURE STATUS WHERE Db = 'gohotel_db';
+SHOW FUNCTION STATUS WHERE Db = 'gohotel_db';
+SHOW TRIGGERS FROM gohotel_db;
+
+
+-- ============================================================================
+-- 2. PENGUJIAN STORED PROCEDURE (SP_CheckInTamu)
+-- ============================================================================
+
+-- Kondisi Awal: Cek kamar 101 (id_kamar = 1) masih berstatus 'Tersedia'
+SELECT id_kamar, nomor_kamar, status_kamar FROM kamar WHERE id_kamar = 1;
+
+-- A. Positive Test: Panggil SP untuk check-in tamu id_tamu = 4 (Ni Putu Ayu) ke kamar 101 selama 2 malam
+CALL SP_CheckInTamu(4, 1, '2026-11-30', '2026-12-02');
+
+-- Bukti Sukses: Transaksi tercatat di reservasi (total_bayar = 700.000) & status kamar 101 jadi 'Terisi'
+SELECT * FROM reservasi WHERE id_tamu = 4;
+SELECT id_kamar, nomor_kamar, status_kamar FROM kamar WHERE id_kamar = 1;
+
+-- B. Negative Test (Harus Error & Rollback): Coba check-in tamu lain ke kamar 101 yang sudah 'Terisi'
+-- Blok baris CALL di bawah ini untuk mengambil screenshot pesan error merah:
+CALL SP_CheckInTamu(2, 1, '2026-11-30', '2026-12-01');
+
+
+-- ============================================================================
+-- 3. PENGUJIAN STORED FUNCTION (FN_HitungTotalPendapatanTipeKamar)
+-- ============================================================================
+
+-- Memanggil Function di dalam kueri SELECT untuk menampilkan omzet tiap tipe kamar
+SELECT 
+    id_tipe,
+    nama_tipe,
+    harga_per_malam,
+    FN_HitungTotalPendapatanTipeKamar(id_tipe) AS total_pendapatan_sah
+FROM tipe_kamar;
+
+
+-- ============================================================================
+-- 4. PENGUJIAN DATABASE TRIGGERS (CHECK-OUT & BATAL)
+-- ============================================================================
+
+-- A. Uji Trigger Check-Out: Ubah status reservasi Ni Putu Ayu menjadi 'Check-Out'
+UPDATE reservasi 
+SET status_reservasi = 'Check-Out' 
+WHERE id_tamu = 4 AND id_kamar = 1;
+
+-- Bukti Trigger 1: Status kamar 101 otomatis berubah dari 'Terisi' menjadi 'Dibersihkan'
+SELECT id_kamar, nomor_kamar, status_kamar FROM kamar WHERE id_kamar = 1;
+
+-- B. Uji Trigger Batal: Ubah status reservasi id_reservasi = 5 ('Booking') menjadi 'Batal'
+UPDATE reservasi 
+SET status_reservasi = 'Batal' 
+WHERE id_reservasi = 5;
+
+-- Bukti Trigger 2: Status kamar 101 otomatis kembali menjadi 'Tersedia'
+SELECT id_kamar, nomor_kamar, status_kamar FROM kamar WHERE id_kamar = 1;
+
+
+-- ============================================================================
+-- 5. PEMBERSIHAN DATA UJI (KEMBALIKAN DATABASE KE KONDISI SEMULA)
+-- ============================================================================
+DELETE FROM reservasi WHERE id_tamu = 4;
+UPDATE reservasi SET status_reservasi = 'Booking' WHERE id_reservasi = 5;
+UPDATE kamar SET status_kamar = 'Tersedia' WHERE id_kamar = 1;
+
+USE gohotel_db;
+
+-- ============================================================================
+-- LANGKAH 1: BUAT TABEL KHUSUS ATRIBUT MULTIVALUED (telepon_tamu)
+-- ============================================================================
+CREATE TABLE telepon_tamu (
+    id_tamu INT NOT NULL,
+    no_telp VARCHAR(15) NOT NULL,
+    keterangan VARCHAR(30) DEFAULT 'Utama',
+    PRIMARY KEY (id_tamu, no_telp),
+    CONSTRAINT fk_telepon_tamu FOREIGN KEY (id_tamu)
+        REFERENCES tamu(id_tamu)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
+);
+
+-- ============================================================================
+-- LANGKAH 2: MIGRASI DATA LAMA & HAPUS KOLOM no_telp DARI TABEL tamu
+-- ============================================================================
+INSERT INTO telepon_tamu (id_tamu, no_telp, keterangan)
+SELECT id_tamu, no_telp, 'Utama'
+FROM tamu
+WHERE no_telp IS NOT NULL;
+
+ALTER TABLE tamu
+DROP COLUMN no_telp;
+
+-- ============================================================================
+-- LANGKAH 3: PENGUJIAN NYATA MULTIVALUED (0, 1, DAN BANYAK NOMOR TELEPON)
+-- ============================================================================
+
+-- A. Uji Banyak Nomor (Multivalued): Tambah nomor ke-2 untuk Budi Santoso (id_tamu = 1)
+INSERT INTO telepon_tamu (id_tamu, no_telp, keterangan)
+VALUES (1, '087811223344', 'Kontak Darurat');
+
+-- B. Uji Tanpa Nomor (Optional / Partisipasi Parsial):
+-- Ni Putu Ayu Lestari (id_tamu = 4) tetap sah terdaftar di tabel 'tamu' meski punya 0 baris di 'telepon_tamu'
+
+-- C. Verifikasi Struktur & Isi Tabel (Ambil Screenshot untuk Laporan)
+SHOW CREATE TABLE tamu;
+SHOW CREATE TABLE telepon_tamu;
+
+SELECT tm.id_tamu, tm.nama_tamu, tt.no_telp, tt.keterangan
+FROM tamu tm
+LEFT JOIN telepon_tamu tt ON tm.id_tamu = tt.id_tamu
+ORDER BY tm.id_tamu;
+
+
